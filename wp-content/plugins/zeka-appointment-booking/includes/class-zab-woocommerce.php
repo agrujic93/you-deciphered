@@ -22,6 +22,8 @@ class ZAB_WooCommerce {
 		add_action( 'template_redirect', array( __CLASS__, 'handle_free_booking_verification' ) );
 		add_action( 'wp_ajax_zab_start_checkout', array( __CLASS__, 'ajax_start_checkout' ) );
 		add_action( 'wp_ajax_nopriv_zab_start_checkout', array( __CLASS__, 'ajax_start_checkout' ) );
+		add_action( 'wp_ajax_zab_remove_cart_booking', array( __CLASS__, 'ajax_remove_cart_booking' ) );
+		add_action( 'wp_ajax_nopriv_zab_remove_cart_booking', array( __CLASS__, 'ajax_remove_cart_booking' ) );
 		add_action( 'wp_ajax_zab_set_cart_timezone', array( __CLASS__, 'ajax_set_cart_timezone' ) );
 		add_action( 'wp_ajax_nopriv_zab_set_cart_timezone', array( __CLASS__, 'ajax_set_cart_timezone' ) );
 
@@ -105,6 +107,42 @@ class ZAB_WooCommerce {
 			array(
 				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 				'nonce'   => wp_create_nonce( 'zab_cart_timezone_nonce' ),
+			)
+		);
+	}
+
+	/**
+	 * Remove a booking line from the current WooCommerce cart.
+	 *
+	 * @return void
+	 */
+	public static function ajax_remove_cart_booking() {
+		check_ajax_referer( 'zab_booking_nonce', 'nonce' );
+
+		$error_message = __( 'Could not remove the appointment from your cart. Refresh the page and try again.', 'zeka-appointment-booking' );
+		if ( ! self::is_woocommerce_active() ) {
+			wp_send_json_error( array( 'message' => $error_message ), 400 );
+		}
+
+		if ( null === WC()->cart ) {
+			wc_load_cart();
+		}
+
+		$cart     = WC()->cart;
+		$cart_key = isset( $_POST['cart_key'] ) && is_string( $_POST['cart_key'] ) ? sanitize_text_field( wp_unslash( $_POST['cart_key'] ) ) : '';
+
+		if ( ! $cart instanceof WC_Cart || '' === $cart_key || ! self::is_booking_cart_item( $cart->get_cart_item( $cart_key ) ) ) {
+			wp_send_json_error( array( 'message' => $error_message ), 404 );
+		}
+
+		if ( ! $cart->remove_cart_item( $cart_key ) ) {
+			wp_send_json_error( array( 'message' => $error_message ), 500 );
+		}
+
+		wp_send_json_success(
+			array(
+				'cartSelection' => self::get_cart_booking_state(),
+				'cart_count'    => $cart->get_cart_contents_count(),
 			)
 		);
 	}
@@ -265,11 +303,35 @@ class ZAB_WooCommerce {
 			wp_send_json_error( array( 'message' => __( 'Please select at least one slot.', 'zeka-appointment-booking' ) ), 400 );
 		}
 
-		// Get existing appointments from cart to cancel them (for replacement).
-		$existing_appointment_ids = self::get_cart_appointment_ids();
+		if ( count( $requested_slots ) > 12 ) {
+			wp_send_json_error( array( 'message' => __( 'You can select up to 12 appointments at a time.', 'zeka-appointment-booking' ) ), 400 );
+		}
+
+		if ( null === WC()->cart ) {
+			wc_load_cart();
+		}
+
+		$cart = WC()->cart;
+		if ( ! $cart instanceof WC_Cart ) {
+			wp_send_json_error( array( 'message' => __( 'Cart is not available right now.', 'zeka-appointment-booking' ) ), 500 );
+		}
+
+		if ( self::cart_has_non_booking_items() ) {
+			wp_send_json_error( array( 'message' => __( 'Booking items cannot be mixed with regular products. Please clear your cart first or complete checkout.', 'zeka-appointment-booking' ) ), 400 );
+		}
+
+		$existing = array();
+		$cart_state = self::get_cart_booking_state();
+		foreach ( isset( $cart_state['selections'] ) ? $cart_state['selections'] : array() as $selection ) {
+			$key = $selection['service_id'] . '|' . $selection['date'] . '|' . $selection['start'] . '|' . $selection['end'];
+			$existing[ $key ] = $selection['cart_key'];
+		}
 
 		$appointment_ids = array();
 		$slot_payloads   = array();
+		$kept_cart_keys  = array();
+		$kept_appointment_ids = array();
+		$primary_appointment_id = 0;
 
 		foreach ( $requested_slots as $slot ) {
 			$slot_date       = isset( $slot['date'] ) ? (string) $slot['date'] : '';
@@ -290,6 +352,29 @@ class ZAB_WooCommerce {
 			}
 
 			$slot_service_id = (int) $service['id'];
+			$key = $slot_service_id . '|' . $slot_date . '|' . $slot_start . '|' . $slot_end;
+			if ( isset( $existing[ $key ] ) ) {
+				$cart_item = $cart->get_cart_item( $existing[ $key ] );
+				global $wpdb;
+				$table_name = $wpdb->prefix . 'booking_appointments';
+				$active = $wpdb->get_var(
+					$wpdb->prepare(
+						"SELECT id FROM {$table_name} WHERE id = %d AND status = 'pending' AND ( order_id IS NULL OR order_id = 0 ) AND lock_expires_at > %s",
+						absint( $cart_item['zab_appointment_id'] ),
+						current_time( 'mysql', true )
+					)
+				);
+				if ( ! $active ) {
+					self::cancel_appointments( $appointment_ids );
+					wp_send_json_error( array( 'message' => __( 'An appointment in your cart has expired. Remove it and select a time again.', 'zeka-appointment-booking' ) ), 409 );
+				}
+				$kept_cart_keys[] = $existing[ $key ];
+				$kept_appointment_ids[] = (int) $active;
+				if ( ! $primary_appointment_id ) {
+					$primary_appointment_id = (int) $active;
+				}
+				continue;
+			}
 
 			if ( ! self::is_slot_currently_available( $slot_date, $slot_start, $slot_end, $slot_service_id ) ) {
 				self::cancel_appointments( $appointment_ids );
@@ -323,6 +408,9 @@ class ZAB_WooCommerce {
 			}
 
 			$appointment_ids[] = $appointment_id;
+			if ( ! $primary_appointment_id ) {
+				$primary_appointment_id = $appointment_id;
+			}
 			$slot_payloads[]   = array(
 				'appointment_id' => $appointment_id,
 				'service_id'     => $slot_service_id,
@@ -335,8 +423,6 @@ class ZAB_WooCommerce {
 			);
 		}
 
-		$primary_appointment_id = (int) $appointment_ids[0];
-
 		$product_id = self::get_or_create_booking_product_id();
 
 		if ( $product_id < 1 ) {
@@ -344,20 +430,7 @@ class ZAB_WooCommerce {
 			wp_send_json_error( array( 'message' => __( 'Booking product is not available.', 'zeka-appointment-booking' ) ), 500 );
 		}
 
-		if ( null === WC()->cart ) {
-			wc_load_cart();
-		}
-
-		if ( null === WC()->cart ) {
-			self::cancel_appointments( $appointment_ids );
-			wp_send_json_error( array( 'message' => __( 'Cart is not available right now.', 'zeka-appointment-booking' ) ), 500 );
-		}
-
-		// Cancel existing appointments (they're being replaced by new ones).
-		self::cancel_appointments( $existing_appointment_ids );
-
-		WC()->cart->empty_cart();
-
+		$added_cart_keys = array();
 		foreach ( $slot_payloads as $slot_payload ) {
 			$cart_item_data = array(
 				'zab_appointment_id' => (int) $slot_payload['appointment_id'],
@@ -375,19 +448,55 @@ class ZAB_WooCommerce {
 				'zab_unique_key'     => wp_generate_uuid4(),
 			);
 
-			$added = WC()->cart->add_to_cart( $product_id, 1, 0, array(), $cart_item_data );
+			$added = $cart->add_to_cart( $product_id, 1, 0, array(), $cart_item_data );
 
 			if ( false === $added ) {
 				self::cancel_appointments( $appointment_ids );
-				WC()->cart->empty_cart();
+				foreach ( $added_cart_keys as $added_key ) {
+					$cart->remove_cart_item( $added_key );
+				}
 				wp_send_json_error( array( 'message' => __( 'Could not add booking to cart.', 'zeka-appointment-booking' ) ), 500 );
+			}
+			$added_cart_keys[] = $added;
+		}
+
+		foreach ( $kept_appointment_ids as $kept_id ) {
+			$renewed = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$table_name} SET lock_expires_at = %s WHERE id = %d AND status = 'pending' AND ( order_id IS NULL OR order_id = 0 ) AND lock_expires_at > %s",
+					self::get_lock_expiry_utc(),
+					$kept_id,
+					current_time( 'mysql', true )
+				)
+			);
+			$still_active = false !== $renewed && ( $renewed > 0 || $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$table_name} WHERE id = %d AND status = 'pending' AND ( order_id IS NULL OR order_id = 0 ) AND lock_expires_at > %s",
+					$kept_id,
+					current_time( 'mysql', true )
+				)
+			) );
+			if ( ! $still_active ) {
+				self::cancel_appointments( $appointment_ids );
+				foreach ( $added_cart_keys as $added_key ) {
+					$cart->remove_cart_item( $added_key );
+				}
+				wp_send_json_error( array( 'message' => __( 'An appointment in your cart has expired. Remove it and select a time again.', 'zeka-appointment-booking' ) ), 409 );
+			}
+		}
+
+		foreach ( $existing as $existing_key ) {
+			if ( ! in_array( $existing_key, $kept_cart_keys, true ) ) {
+				$cart->remove_cart_item( $existing_key );
 			}
 		}
 
 		wp_send_json_success(
 			array(
 				'appointment_id'    => $primary_appointment_id,
-				'appointment_count' => count( $appointment_ids ),
+				'appointment_count' => count( $appointment_ids ) + count( $kept_cart_keys ),
+				'cart_count'        => $cart->get_cart_contents_count(),
+				'cartSelection'     => self::get_cart_booking_state(),
 				'checkout_url'      => wc_get_checkout_url(),
 				'cart_url'          => wc_get_cart_url(),
 			)
@@ -917,7 +1026,7 @@ class ZAB_WooCommerce {
 		$first_date = '';
 		$first_service_id = 0;
 
-		foreach ( WC()->cart->get_cart() as $item ) {
+		foreach ( WC()->cart->get_cart() as $cart_key => $item ) {
 			if ( empty( $item['zab_appointment_id'] ) || empty( $item['zab_date'] ) || empty( $item['zab_start'] ) || empty( $item['zab_end'] ) ) {
 				continue;
 			}
@@ -944,7 +1053,9 @@ class ZAB_WooCommerce {
 
 			$key = $item_service_id . '|' . $item_date . '|' . $item_start . '|' . $item_end;
 			$selections[ $key ] = array(
+				'cart_key'      => $cart_key,
 				'service_id'    => $item_service_id,
+				'service_name'  => isset( $item['zab_service_name'] ) ? sanitize_text_field( $item['zab_service_name'] ) : '',
 				'date'          => $item_date,
 				'start'         => $item_start,
 				'end'           => $item_end,
@@ -1516,10 +1627,6 @@ class ZAB_WooCommerce {
 		}
 
 		$slots = array_values( $deduped );
-
-		if ( count( $slots ) > 12 ) {
-			$slots = array_slice( $slots, 0, 12 );
-		}
 
 		return $slots;
 	}

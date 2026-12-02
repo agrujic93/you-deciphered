@@ -1,272 +1,438 @@
 .zab-booking-widget {
-	background: linear-gradient(180deg, var(--wp--preset--color--base) 0%, var(--wp--preset--color--base-2) 100%);
-	border: 1px solid var(--wp--preset--color--contrast-3);
-	border-radius: 1.6rem;
-	box-shadow: 0 1.2rem 3rem rgba(0, 2, 46, 0.05), 0 0.4rem 1rem rgba(0, 2, 46, 0.02);
-	padding: 2.4rem;
+	--zab-bg: var(--current-theme-bg, var(--wp--preset--color--base-2, #f9f9f9));
+	--zab-text: var(--current-theme-text, var(--wp--preset--color--contrast, #00022e));
+	--zab-accent: var(--current-theme-accent, var(--wp--preset--color--accent, #1cc8ff));
+	--zab-surface: color-mix(in srgb, var(--zab-bg), var(--zab-text) 5%);
+	--zab-border: color-mix(in srgb, var(--zab-bg), var(--zab-text) 25%);
+	--zab-muted: color-mix(in srgb, var(--zab-text) 75%, var(--zab-bg));
+	position: relative;
 	max-width: 100%;
 	margin: 0 auto;
+	padding: clamp(2rem, 3vw, 3.2rem);
+	border: 1px solid var(--zab-border);
+	border-radius: 2rem;
+	background: var(--zab-surface);
+	color: var(--zab-text);
+	box-shadow: 0 1.2rem 3rem rgb(0 2 46 / 8%);
+}
+
+[data-theme="dark"] .zab-booking-widget {
+	--zab-bg: var(--wp--preset--color--contrast, #00022e);
+	--zab-text: var(--wp--preset--color--base, #fff);
+}
+
+[data-theme="light"] .zab-booking-widget,
+[data-theme="accent"] .zab-booking-widget {
+	--zab-bg: var(--wp--preset--color--base-2, #f9f9f9);
+	--zab-text: var(--wp--preset--color--contrast, #00022e);
+}
+
+/* The theme assigns text colors directly to descendants. */
+.wp-site-blocks .zab-booking-widget.zab-booking-widget :is(p, li, span, h2, h3, h4):not(.has-text-color) {
+	color: inherit;
+}
+
+.zab-booking-widget__header {
+	margin-block-end: 2rem;
+}
+
+.zab-booking-widget[data-zab-widget] .zab-booking-widget__header h3 {
+	margin: 0;
+	font-size: var(--wp--preset--font-size--heading-4, 2.4rem);
+}
+
+.zab-booking-widget[data-zab-widget] .zab-booking-widget__header p {
+	margin: 0.5rem 0 0;
+}
+
+.zab-booking-widget__layout {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1.2rem;
+}
+
+.zab-booking-widget__panel {
+	flex: 1 1 26rem;
+	min-width: 0;
+	padding: clamp(1.2rem, 2vw, 2rem);
+	border: 1px solid var(--zab-border);
+	border-radius: 1.2rem;
+	background: var(--zab-bg);
+}
+
+.zab-booking-widget__panel + .zab-booking-widget__panel {
+	flex-grow: 2;
+}
+
+.zab-booking-widget .zab-booking-widget__panel h4.zab-booking-widget__step {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	margin: 0 0 1.6rem;
+	font-size: var(--wp--preset--font-size--heading-5, 2.2rem);
+	font-weight: 600;
+}
+
+.zab-booking-widget__step span {
+	display: inline-grid;
+	flex: 0 0 3rem;
+	aspect-ratio: 1;
+	place-items: center;
+	border: 1px solid var(--zab-border);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--zab-accent) 15%, var(--zab-bg));
+	font-size: 0.75em;
 }
 
 .zab-booking-notice {
-	margin: 0 0 1.6rem;
-	padding: 1.2rem 1.6rem;
+	display: block;
+	margin: 0 0 2rem;
+	padding: 1.4rem 1.6rem;
+	border: 1px solid var(--zab-border);
 	border-radius: 1.2rem;
-	font-size: var(--wp--preset--font-size--paragraph);
-	font-weight: 500;
-	border: 1px solid transparent;
-	display: flex;
-	align-items: center;
-	gap: 1rem;
+	background: var(--zab-bg);
+	color: var(--zab-text);
 }
 
-.zab-booking-notice--success {
-	background: var(--wp--preset--color--accent-5);
-	border-color: var(--wp--preset--color--accent-4);
-	color: var(--wp--preset--color--contrast);
+.zab-booking-notice p {
+	margin: 0;
 }
 
-.zab-booking-notice--info {
-	background: var(--wp--preset--color--accent-4);
-	border-color: var(--wp--preset--color--accent-3);
-	color: var(--wp--preset--color--contrast);
+.zab-booking-notice a,
+.zab-booking-link {
+	color: var(--zab-text);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 
-.zab-booking-notice--info a {
-	color: var(--wp--preset--color--accent-2);
-	text-decoration: none;
-	font-weight: 600;
-	transition: color 0.2s ease;
-}
-
-.zab-booking-notice--info a:hover {
-	color: var(--wp--preset--color--accent);
-}
-
-.zab-booking-service-summary {
-	margin: 0 0 1.6rem;
-	padding: 1.2rem 1.6rem;
-	border: 1px solid var(--wp--preset--color--accent-2);
-	border-radius: 1.2rem;
-	background: var(--wp--preset--color--base-2);
-	color: var(--wp--preset--color--contrast);
-	font-size: var(--wp--preset--font-size--paragraph);
-	font-weight: 600;
-	box-shadow: 0 0.4rem 1.2rem rgba(0, 2, 46, 0.03);
+.zab-booking-notice--error {
+	border-color: var(--wp--preset--color--accent-3, #f8f279);
 }
 
 .zab-booking-multi-toggle {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.8rem;
-	margin: 0 0 1.6rem;
-	padding: 1rem 1.4rem;
-	border: 1px solid var(--wp--preset--color--contrast-3);
-	border-radius: 1.2rem;
-	background: var(--wp--preset--color--base);
-	font-size: var(--wp--preset--font-size--paragraph);
-	color: var(--wp--preset--color--contrast);
+	gap: 1rem;
+	min-height: 4.4rem;
+	margin: 0 0 0.8rem;
 	cursor: pointer;
-	transition: background-color 0.2s ease;
-}
-
-.zab-booking-multi-toggle:hover {
-	background: var(--wp--preset--color--base-2);
+	color: var(--zab-text);
+	font-size: var(--wp--preset--font-size--paragraph, 1.7rem);
 }
 
 .zab-booking-multi-toggle input {
+	flex-shrink: 0;
+	width: 1.8rem;
+	height: 1.8rem;
 	margin: 0;
-	cursor: pointer;
+	accent-color: var(--zab-accent);
 }
 
 .zab-booking-widget__fields {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 2rem;
-	margin-bottom: 2rem;
+	gap: 1.2rem;
 }
 
 .zab-booking-widget__field {
 	display: flex;
 	flex-direction: column;
 	gap: 0.8rem;
+	min-width: 0;
 }
 
-.zab-booking-widget__field--full {
-	grid-column: 1 / -1;
+.zab-booking-widget .zab-booking-widget__field p.zab-booking-service-summary {
+	margin: 0;
 }
 
-.zab-booking-widget__field label {
-	font-size: var(--wp--preset--font-size--paragraph);
+.zab-booking-widget__field :is(label, strong) {
+	font-size: var(--wp--preset--font-size--paragraph, 1.7rem);
 	font-weight: 600;
-	color: var(--wp--preset--color--contrast);
+	color: var(--zab-text);
 }
 
-.zab-booking-widget__field input,
-.zab-booking-widget__field select {
-	min-height: 5rem;
-	padding: 0 1.6rem;
-	font-size: var(--wp--preset--font-size--paragraph);
-	border: 1px solid var(--wp--preset--color--contrast-3);
+.zab-booking-widget .zab-booking-widget__field > :is(input, select),
+.zab-booking-widget .zab-booking-widget__field > .flatpickr-wrapper > input {
+	width: 100%;
+	min-height: 5.2rem;
+	padding: 1rem 1.6rem;
+	border: 1px solid var(--zab-border);
 	border-radius: 1rem;
-	background: var(--wp--preset--color--base);
-	color: var(--wp--preset--color--contrast);
-	transition: border-color 0.2s ease, box-shadow 0.2s ease;
+	background-color: var(--zab-bg);
+	color: var(--zab-text);
+	font: inherit;
+	color-scheme: normal;
 }
 
-.zab-booking-widget__field input:focus,
-.zab-booking-widget__field select:focus {
-	outline: none;
-	border-color: var(--wp--preset--color--accent-2);
-	box-shadow: 0 0 0 0.3rem rgba(74, 132, 255, 0.2);
-}
-
-.zab-slot-results__title {
-	font-size: var(--wp--preset--font-size--heading-5);
-	font-weight: 600;
-	margin: 0 0 1.4rem;
-	color: var(--wp--preset--color--contrast);
+.zab-booking-widget select option {
+	background: var(--zab-bg);
+	color: var(--zab-text);
 }
 
 .zab-slot-results__grid {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
 	gap: 1rem;
 }
 
-.zab-slot-button {
-	appearance: none;
-	border: 1px solid var(--wp--preset--color--contrast-3);
-	background: var(--wp--preset--color--base);
-	color: var(--wp--preset--color--contrast);
-	padding: 1.2rem 1rem;
+.zab-booking-widget .zab-slot-button {
+	min-height: 4.8rem;
+	padding: 1rem 1.2rem;
+	border: 1px solid var(--zab-border);
 	border-radius: 1rem;
-	font-size: var(--wp--preset--font-size--paragraph);
-	font-weight: 500;
-	line-height: 1.3;
+	background: var(--zab-surface);
+	color: var(--zab-text);
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.35;
 	cursor: pointer;
-	transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+	transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
-.zab-slot-button:hover {
-	transform: translateY(-0.2rem);
-	box-shadow: 0 0.6rem 1.6rem rgba(0, 2, 46, 0.06);
-	background: var(--wp--preset--color--base-2);
-	border-color: var(--wp--preset--color--contrast-2);
+.zab-booking-widget .zab-slot-button:hover {
+	border-color: var(--zab-accent);
+	background: color-mix(in srgb, var(--zab-accent) 12%, var(--zab-bg));
 }
 
-.zab-slot-button.is-active {
-	background: var(--wp--preset--color--accent-2);
-	color: var(--wp--preset--color--base);
-	border-color: var(--wp--preset--color--accent-2);
-	box-shadow: 0 0.8rem 2rem rgba(74, 132, 255, 0.25);
+.zab-booking-widget .zab-slot-button.is-active {
+	border-color: var(--zab-accent);
+	background: var(--zab-accent);
+	color: var(--wp--preset--color--contrast, #00022e);
 }
 
-.zab-slot-button:focus {
-	outline: none;
-	box-shadow: 0 0 0 0.3rem rgba(74, 132, 255, 0.3);
+.zab-booking-widget .zab-slot-button:disabled {
+	opacity: 0.65;
+	cursor: wait;
 }
 
-.zab-slot-results__message {
+.zab-booking-widget .zab-slot-results p.zab-slot-results__message {
 	margin: 0;
 	padding: 1.6rem;
+	border: 1px dashed var(--zab-border);
 	border-radius: 1rem;
-	font-size: var(--wp--preset--font-size--paragraph);
-	background: var(--wp--preset--color--base-2);
-	color: var(--wp--preset--color--contrast-2);
-	border: 1px dashed var(--wp--preset--color--contrast-3);
-	text-align: center;
+	background: var(--zab-bg);
+	color: var(--zab-muted);
 }
 
-.zab-slot-results__message--error {
-	background: var(--wp--preset--color--accent-3);
-	color: var(--wp--preset--color--contrast);
-	border-color: var(--wp--preset--color--accent-3);
-	border-style: solid;
+.zab-booking-widget .zab-slot-results p.zab-slot-results__message--error {
+	border-color: var(--wp--preset--color--accent-3, #f8f279);
 }
 
-.zab-booking-timezone {
+.zab-booking-widget .zab-booking-widget__panel p.zab-booking-timezone {
 	margin: 1.2rem 0 0;
-	font-size: 1.4rem;
-	color: var(--wp--preset--color--contrast-2);
-	text-align: center;
+	color: var(--zab-muted);
+	font-size: 0.9em;
+	line-height: 1.5;
+}
+
+.wp-site-blocks .zab-booking-widget .zab-booking-timezone:not(.has-text-color),
+.wp-site-blocks .zab-booking-widget .zab-slot-results__message:not(.has-text-color),
+.wp-site-blocks .zab-booking-widget .zab-booking-action__title:not(.has-text-color),
+.wp-site-blocks .zab-booking-widget .zab-booking-widget__header p:not(.has-text-color) {
+	color: var(--zab-muted);
 }
 
 .zab-booking-action {
 	display: flex;
-	justify-content: space-between;
 	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 1.6rem;
-	margin-top: 2.4rem;
-	padding: 1.6rem 2rem;
-	border: 1px solid var(--wp--preset--color--contrast-3);
+	margin-top: 1.2rem;
+	padding: 1.6rem;
+	border: 1px solid var(--zab-border);
 	border-radius: 1.2rem;
-	background: var(--wp--preset--color--base);
-	box-shadow: 0 0.8rem 2.4rem rgba(0, 2, 46, 0.04);
+	background: var(--zab-bg);
 }
 
-.zab-booking-action__selected {
-	margin: 0;
-	font-size: var(--wp--preset--font-size--paragraph);
+.zab-booking-action__summary {
+	flex: 1 1 20rem;
+	min-width: 0;
+}
+
+.zab-booking-action .zab-booking-action__summary p.zab-booking-action__title {
+	margin: 0 0 0.3rem;
+	font-size: 0.85em;
 	font-weight: 600;
-	color: var(--wp--preset--color--contrast);
 }
 
-.zab-booking-action__button {
-	appearance: none;
-	border: 1px solid var(--wp--preset--color--accent-2);
+.zab-booking-action .zab-booking-action__summary ul.zab-booking-action__appointments {
+	margin: 0.4rem 0 0;
+	padding-inline-start: 1.8rem;
+	list-style: disc outside;
+}
+
+.zab-booking-action__appointments li::marker {
+	color: var(--zab-accent);
+}
+
+.zab-booking-action .zab-booking-action__appointments li:not(:last-child) {
+	margin-block-end: 1rem;
+}
+
+.zab-booking-action__appointment {
+	display: flex;
+	align-items: center;
+	gap: 0.2rem 0.8rem;
+	flex-wrap: wrap;
+	overflow-wrap: anywhere;
+}
+
+.zab-booking-action .zab-booking-action__summary :is(p.zab-booking-action__hold, p.zab-booking-action__feedback) {
+	margin: 0.8rem 0 0;
+	font-size: 0.85em;
+}
+
+.zab-booking-action__feedback:empty {
+	display: none;
+}
+
+.zab-booking-action__appointments[hidden] {
+	display: none;
+}
+
+.zab-booking-widget .zab-booking-action__remove {
+	min-height: 2.4rem;
+	padding: 0.2rem 0.6rem;
+	border: 1px solid var(--zab-border);
 	border-radius: 0.8rem;
-	background: var(--wp--preset--color--accent-2);
-	color: var(--wp--preset--color--base);
-	font-size: var(--wp--preset--font-size--paragraph);
-	font-weight: 600;
-	padding: 1.2rem 2.4rem;
+	background: transparent;
+	color: var(--zab-text);
+	font: inherit;
+	font-size: 0.8em;
+	line-height: 1.2;
 	cursor: pointer;
-	transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-	box-shadow: 0 0.4rem 1.2rem rgba(74, 132, 255, 0.2);
 }
 
-.zab-booking-action__button:hover {
-	background: var(--wp--preset--color--accent);
-	border-color: var(--wp--preset--color--accent);
-	transform: translateY(-0.2rem);
-	box-shadow: 0 0.6rem 1.6rem rgba(28, 200, 255, 0.3);
+.zab-booking-widget .zab-booking-action__remove:hover:not(:disabled) {
+	border-color: var(--zab-accent);
+	background: var(--zab-surface);
 }
 
-.zab-booking-action__button:disabled,
-.zab-booking-action__button.is-busy {
-	opacity: 0.6;
+.zab-booking-widget .zab-booking-action__remove:disabled {
+	opacity: 0.65;
+	cursor: wait;
+}
+
+.zab-booking-action .zab-booking-action__summary p.zab-booking-action__selected {
+	margin: 0;
+	color: var(--zab-text);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.zab-booking-widget .zab-booking-action__button {
+	flex-shrink: 0;
+	min-height: 4.8rem;
+	padding: 1.2rem 2.4rem;
+	border: 1px solid var(--zab-accent);
+	border-radius: 3rem;
+	background: var(--zab-accent);
+	color: var(--wp--preset--color--contrast, #00022e);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.zab-booking-widget .zab-booking-action__button:hover:not(:disabled) {
+	background: var(--zab-text);
+	border-color: var(--zab-text);
+	color: var(--zab-bg);
+}
+
+.zab-booking-widget .zab-booking-action__button:disabled {
+	border-color: var(--zab-border);
+	background: var(--zab-surface);
+	color: var(--zab-muted);
 	cursor: not-allowed;
-	transform: none;
-	box-shadow: none;
 }
 
-.zab-booking-action__button:focus {
-	outline: none;
-	box-shadow: 0 0 0 0.3rem rgba(28, 200, 255, 0.4);
+.zab-booking-widget .zab-booking-action__button.is-busy {
+	cursor: wait;
+}
+
+.zab-booking-widget :is(input, select, button, a):focus-visible,
+.zab-booking-widget .zab-booking-action__selected:focus-visible,
+.zab-booking-widget .flatpickr-day:focus-visible {
+	outline: 0.3rem solid var(--zab-accent);
+	outline-offset: 0.3rem;
+}
+
+.zab-booking-widget .flatpickr-calendar {
+	width: min(30.8rem, 100%);
+	background: var(--zab-bg);
+	color: var(--zab-text);
+	box-shadow: 0 0 0 1px var(--zab-border), 0 1rem 2.5rem rgb(0 2 46 / 20%);
+}
+
+.zab-booking-widget .flatpickr-calendar :is(.flatpickr-rContainer, .flatpickr-days, .dayContainer) {
+	width: 100%;
+	min-width: 0;
+	max-width: none;
+}
+
+.zab-booking-widget .flatpickr-calendar::before,
+.zab-booking-widget .flatpickr-calendar::after {
+	display: none;
+}
+
+.zab-booking-widget .flatpickr-calendar :is(.flatpickr-month, .flatpickr-current-month, .flatpickr-weekday, .flatpickr-day) {
+	color: var(--zab-text);
+	fill: var(--zab-text);
+}
+
+.zab-booking-widget .flatpickr-calendar .flatpickr-monthDropdown-months {
+	width: auto;
+	min-height: 0;
+	padding: 0 0 0 0.5ch;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--zab-text);
+}
+
+.zab-booking-widget .flatpickr-calendar .flatpickr-monthDropdown-month {
+	background: var(--zab-bg);
+	color: var(--zab-text);
+}
+
+.zab-booking-widget .flatpickr-calendar :is(.flatpickr-prev-month, .flatpickr-next-month) svg {
+	fill: var(--zab-text);
+}
+
+.zab-booking-widget .flatpickr-calendar .flatpickr-day:is(.prevMonthDay, .nextMonthDay, .flatpickr-disabled) {
+	color: var(--zab-muted);
+	opacity: 0.55;
+}
+
+.zab-booking-widget .flatpickr-calendar .flatpickr-day:is(:hover, :focus) {
+	background: var(--zab-surface);
+	border-color: var(--zab-border);
+}
+
+.zab-booking-widget .flatpickr-calendar .flatpickr-day.selected,
+.zab-booking-widget .flatpickr-calendar .flatpickr-day.selected:hover {
+	background: var(--zab-accent);
+	border-color: var(--zab-accent);
+	color: var(--wp--preset--color--contrast, #00022e);
 }
 
 @media screen and (max-width: 782px) {
-	.zab-booking-widget {
-		padding: 1.6rem;
-	}
-
-	.zab-booking-widget__fields {
-		grid-template-columns: 1fr;
-		gap: 1.6rem;
-	}
-
-	.zab-slot-results__grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
 	.zab-booking-action {
-		flex-direction: column;
 		align-items: stretch;
-		text-align: center;
+		flex-direction: column;
 	}
 
-	.zab-booking-action__button {
+	.zab-booking-action__summary {
+		flex-basis: auto;
+	}
+
+	.zab-booking-widget .zab-booking-action__button {
 		width: 100%;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.zab-booking-widget .zab-slot-button {
+		transition: none;
 	}
 }

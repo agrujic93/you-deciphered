@@ -228,7 +228,7 @@ body.woocommerce-checkout #payment .place-order .button,
 body.woocommerce-cart .wc-proceed-to-checkout .button.checkout-button,
 body.woocommerce-cart .actions>button.button {
 	background: var(--current-theme-accent, #1cc8ff);
-	color: #ffffff;
+	color: var(--wp--preset--color--contrast, #00022e);
 	border: none;
 	border-radius: 30px;
 	padding: 15px 32px;
@@ -269,7 +269,7 @@ body.woocommerce-checkout .woocommerce-privacy-policy-text {
 body.woocommerce-checkout .wc-block-components-button:not(.is-link),
 body.woocommerce-cart .wc-block-components-button:not(.is-link) {
 	background: var(--current-theme-accent, #1cc8ff) !important;
-	color: #ffffff !important;
+	color: var(--wp--preset--color--contrast, #00022e) !important;
 	border: none !important;
 	border-radius: 30px !important;
 	font-size: 16px;
@@ -350,4 +350,55 @@ body.zab-booking-active.woocommerce-checkout .wc-block-components-quantity-selec
 body.zab-booking-active.woocommerce-cart .wc-block-cart-item__quantity .wc-block-cart-item__remove-link,
 body.zab-booking-active.woocommerce-cart .wc-block-cart-item__quantity .wc-block-components-product-metadata__description {
 	display: inline-flex !important;
+}
+
+/* Match the theme's viewport-driven dark mode on cart and checkout. */
+body.theme-dark:is(.woocommerce-checkout, .woocommerce-cart) {
+	--zab-checkout-bg: var(--wp--preset--color--contrast, #00022e);
+	--zab-checkout-text: var(--wp--preset--color--base, #fff);
+	--zab-checkout-surface: color-mix(in srgb, var(--zab-checkout-bg), var(--zab-checkout-text) 7%);
+	--zab-checkout-border: color-mix(in srgb, var(--zab-checkout-bg), var(--zab-checkout-text) 25%);
+}
+
+body.theme-dark.woocommerce-checkout :is(.woocommerce-input-wrapper input, .woocommerce-input-wrapper textarea, .woocommerce-checkout-review-order, dl.variation, #payment, #payment .payment_box),
+body.theme-dark.woocommerce-cart :is(input.qty, input#coupon_code, .cart_totals, dl.variation) {
+	background: var(--zab-checkout-surface);
+	border-color: var(--zab-checkout-border);
+	color: var(--zab-checkout-text);
+}
+
+body.theme-dark.woocommerce-checkout :is(.woocommerce-input-wrapper input, .woocommerce-input-wrapper textarea):focus,
+body.theme-dark.woocommerce-cart :is(input.qty, input#coupon_code):focus {
+	background: var(--zab-checkout-surface);
+	border-color: var(--current-theme-accent, #1cc8ff);
+}
+
+body.theme-dark.woocommerce-checkout :is(.form-row label, #customer_details h3, #order_review_heading, table.shop_table th, table.shop_table td, .product-name, dl.variation dt, .woocommerce-privacy-policy-text),
+body.theme-dark.woocommerce-cart :is(.shipping-calculator-form label, .cart_totals h2, table.shop_table th, table.shop_table td, .product-name a, dl.variation dt) {
+	color: var(--zab-checkout-text);
+	border-color: var(--zab-checkout-border);
+}
+
+body.theme-dark.woocommerce-checkout #payment ul.payment_methods {
+	border-color: var(--zab-checkout-border);
+}
+
+body.theme-dark.woocommerce-checkout #payment .place-order .button,
+body.theme-dark.woocommerce-cart :is(.wc-proceed-to-checkout .button.checkout-button, .actions > button.button) {
+	color: var(--wp--preset--color--contrast, #00022e);
+}
+
+/* WooCommerce block styles above require matching specificity and priority. */
+body.theme-dark:is(.woocommerce-checkout, .woocommerce-cart) :is(.wc-block-components-text-input, .wc-block-components-textarea, .wc-block-cart-items, .wc-block-cart__submit, .wc-block-components-sidebar, .wc-block-components-checkout-step) {
+	background-color: var(--zab-checkout-surface) !important;
+	border-color: var(--zab-checkout-border) !important;
+	color: var(--zab-checkout-text);
+}
+
+body.theme-dark:is(.woocommerce-checkout, .woocommerce-cart) :is(.wc-block-components-text-input input, .wc-block-components-textarea textarea) {
+	color: var(--zab-checkout-text) !important;
+}
+
+body.theme-dark:is(.woocommerce-checkout, .woocommerce-cart) .wc-block-components-button:not(.is-link) {
+	color: var(--wp--preset--color--contrast, #00022e) !important;
 }

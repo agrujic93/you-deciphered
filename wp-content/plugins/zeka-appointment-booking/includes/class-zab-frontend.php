@@ -22,6 +22,8 @@ class ZAB_Frontend {
 	 * @return string
 	 */
 	public static function render_booking_shortcode() {
+		self::enqueue_styles();
+
 		if ( ! class_exists( 'WooCommerce' ) || ! function_exists( 'WC' ) ) {
 			return '<div class="zab-booking-widget"><p class="zab-booking-notice zab-booking-notice--error">' . esc_html__( 'Booking form requires WooCommerce. Please install and activate WooCommerce first.', 'zeka-appointment-booking' ) . '</p></div>';
 		}
@@ -34,98 +36,77 @@ class ZAB_Frontend {
 		$single_service      = 1 === count( $services ) ? $services[0] : null;
 		$single_service_text = $single_service ? self::format_service_label( $single_service ) : '';
 		$booking_notice      = self::get_booking_notice();
-		$cart_selection      = array();
-		
-		if ( class_exists( 'ZAB_WooCommerce' ) && method_exists( 'ZAB_WooCommerce', 'get_cart_booking_state' ) ) {
-			$cart_selection = ZAB_WooCommerce::get_cart_booking_state();
-		}
-		
 		$widget_id = wp_unique_id( 'zab-booking-' );
 
 		ob_start();
 		?>
 		<div class="zab-booking-widget" data-zab-widget="1" id="<?php echo esc_attr( $widget_id ); ?>">
+			<header class="zab-booking-widget__header">
+				<h3><?php esc_html_e( 'Book an appointment', 'zeka-appointment-booking' ); ?></h3>
+				<p><?php esc_html_e( 'Choose a date and time that works for you.', 'zeka-appointment-booking' ); ?></p>
+			</header>
+
 			<?php if ( ! empty( $booking_notice ) ) : ?>
 				<p class="zab-booking-notice zab-booking-notice--success" role="status">
 					<?php echo esc_html( $booking_notice ); ?>
 				</p>
 			<?php endif; ?>
 
-			<?php if ( ! empty( $cart_selection ) && ! empty( $cart_selection['selections'] ) && is_array( $cart_selection['selections'] ) ) : ?>
-				<div class="zab-booking-notice zab-booking-notice--info" role="status">
-					<p>
-						<?php
-						echo wp_kses_post(
-							sprintf(
-								__( 'You already have appointments selected in your cart. <a href="%s">Proceed to cart</a> or select a different time.', 'zeka-appointment-booking' ),
-								esc_url( wc_get_cart_url() )
-							)
-						);
-						?>
-					</p>
-					<ul class="zab-booking-notice__list">
-						<?php foreach ( $cart_selection['selections'] as $selection ) : ?>
-							<?php if ( empty( $selection['date'] ) || empty( $selection['start'] ) || empty( $selection['end'] ) ) : ?>
-								<?php continue; ?>
-							<?php endif; ?>
-							<li>
-								<?php
-								$service_name = isset( $selection['service_name'] ) ? sanitize_text_field( (string) $selection['service_name'] ) : '';
-								$line         = '' !== $service_name
-									? sprintf( '%s: %s %s - %s (%s)', $service_name, $selection['date'], $selection['start'], $selection['end'], ZAB_Time::business_timezone_string() )
-									: sprintf( '%s %s - %s (%s)', $selection['date'], $selection['start'], $selection['end'], ZAB_Time::business_timezone_string() );
+			<div class="zab-booking-widget__layout">
+				<div class="zab-booking-widget__panel">
+					<h4 class="zab-booking-widget__step"><span>1</span><?php esc_html_e( 'Booking details', 'zeka-appointment-booking' ); ?></h4>
+					<div class="zab-booking-widget__fields">
+						<?php if ( count( $services ) > 1 ) : ?>
+							<div class="zab-booking-widget__field">
+								<label for="<?php echo esc_attr( $widget_id . '-service' ); ?>"><?php esc_html_e( 'Service', 'zeka-appointment-booking' ); ?></label>
+								<select id="<?php echo esc_attr( $widget_id . '-service' ); ?>" class="zab-booking-service">
+									<?php foreach ( $services as $service ) : ?>
+										<option value="<?php echo esc_attr( $service['id'] ); ?>"><?php echo esc_html( self::format_service_label( $service ) ); ?></option>
+									<?php endforeach; ?>
+								</select>
+							</div>
+						<?php elseif ( '' !== $single_service_text ) : ?>
+							<div class="zab-booking-widget__field">
+								<strong><?php esc_html_e( 'Service', 'zeka-appointment-booking' ); ?></strong>
+								<p class="zab-booking-service-summary"><?php echo esc_html( $single_service_text ); ?></p>
+							</div>
+						<?php endif; ?>
 
-								echo esc_html( $line );
-								?>
-							</li>
-						<?php endforeach; ?>
-					</ul>
-				</div>
-			<?php endif; ?>
-
-			<?php /* if ( ! empty( $single_service_text ) ) : ?>
-				<p class="zab-booking-service-summary">
-					<?php echo esc_html( $single_service_text ); ?>
-				</p>
-			<?php endif; */ ?>
-
-			<?php if ( ! empty( $settings['enable_multiple_appointments'] ) ) : ?>
-				<label class="zab-booking-multi-toggle">
-					<input type="checkbox" class="zab-multi-toggle" />
-					<span><?php esc_html_e( 'Book multiple slots in one checkout', 'zeka-appointment-booking' ); ?></span>
-				</label>
-			<?php endif; ?>
-
-			<div class="zab-booking-widget__fields">
-				<?php if ( count( $services ) > 1 ) : ?>
-					<div class="zab-booking-widget__field">
-						<label for="<?php echo esc_attr( $widget_id . '-service' ); ?>"><?php esc_html_e( 'Service', 'zeka-appointment-booking' ); ?></label>
-						<select id="<?php echo esc_attr( $widget_id . '-service' ); ?>" class="zab-booking-service" aria-label="<?php esc_attr_e( 'Select service', 'zeka-appointment-booking' ); ?>">
-							<?php foreach ( $services as $service ) : ?>
-								<option value="<?php echo esc_attr( $service['id'] ); ?>"><?php echo esc_html( self::format_service_label( $service ) ); ?></option>
-							<?php endforeach; ?>
-						</select>
+						<div class="zab-booking-widget__field">
+							<label for="<?php echo esc_attr( $widget_id . '-date' ); ?>"><?php esc_html_e( 'Date', 'zeka-appointment-booking' ); ?></label>
+							<input
+								id="<?php echo esc_attr( $widget_id . '-date' ); ?>"
+								type="text"
+								class="zab-booking-date"
+								data-min-date="<?php echo esc_attr( $today ); ?>"
+								value="<?php echo esc_attr( $today ); ?>"
+							/>
+						</div>
 					</div>
-				<?php endif; ?>
+				</div>
 
-				<div class="zab-booking-widget__field">
-					<label for="<?php echo esc_attr( $widget_id . '-date' ); ?>"><?php esc_html_e( 'Date', 'zeka-appointment-booking' ); ?></label>
-					<input
-						id="<?php echo esc_attr( $widget_id . '-date' ); ?>"
-						type="text"
-						class="zab-booking-date"
-						data-min-date="<?php echo esc_attr( $today ); ?>"
-						value="<?php echo esc_attr( $today ); ?>"
-						aria-label="<?php esc_attr_e( 'Select date', 'zeka-appointment-booking' ); ?>"
-					/>
+				<div class="zab-booking-widget__panel">
+					<h4 class="zab-booking-widget__step"><span>2</span><?php esc_html_e( 'Choose a time', 'zeka-appointment-booking' ); ?></h4>
+					<?php if ( ! empty( $settings['enable_multiple_appointments'] ) && ! empty( $settings['redirect_to_checkout'] ) ) : ?>
+						<label class="zab-booking-multi-toggle">
+							<input type="checkbox" class="zab-multi-toggle" />
+							<span><?php esc_html_e( 'Book multiple slots in one checkout', 'zeka-appointment-booking' ); ?></span>
+						</label>
+					<?php endif; ?>
+					<div class="zab-slot-results" aria-live="polite"></div>
+					<p class="zab-booking-timezone" aria-live="polite"></p>
 				</div>
 			</div>
 
-			<div class="zab-slot-results" aria-live="polite"></div>
-			<p class="zab-booking-timezone" aria-live="polite"></p>
-			<div class="zab-booking-action" hidden>
-				<p class="zab-booking-action__selected" aria-live="polite"></p>
-				<button type="button" class="zab-booking-action__button">
+			<div class="zab-booking-action">
+				<div class="zab-booking-action__summary" aria-live="polite">
+					<p class="zab-booking-action__title"><?php esc_html_e( 'Your appointments', 'zeka-appointment-booking' ); ?></p>
+					<p class="zab-booking-action__selected" tabindex="-1"><?php esc_html_e( 'Select a time to continue.', 'zeka-appointment-booking' ); ?></p>
+					<ul class="zab-booking-action__appointments" hidden></ul>
+					<p class="zab-booking-action__hold" hidden><?php esc_html_e( 'Appointments are held temporarily and may expire before checkout.', 'zeka-appointment-booking' ); ?></p>
+					<p class="zab-booking-action__feedback" role="status" aria-live="polite"></p>
+				</div>
+				<button type="button" class="zab-booking-action__button" disabled>
 					<?php esc_html_e( 'Proceed to cart', 'zeka-appointment-booking' ); ?>
 				</button>
 			</div>
@@ -152,22 +133,11 @@ class ZAB_Frontend {
 			$cart_selection = ZAB_WooCommerce::get_cart_booking_state();
 		}
 
-		$style_rel_path = 'assets/css/zab-booking.css';
-		$style_abs_path = ZAB_PLUGIN_DIR . $style_rel_path;
-		$style_version  = file_exists( $style_abs_path ) ? (string) filemtime( $style_abs_path ) : ZAB_PLUGIN_VERSION;
-
 		wp_enqueue_style(
 			'flatpickr-style',
 			'https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css',
 			array(),
 			'4.6.13'
-		);
-
-		wp_enqueue_style(
-			'zab-booking-style',
-			plugins_url( $style_rel_path, ZAB_PLUGIN_FILE ),
-			array( 'flatpickr-style' ),
-			$style_version
 		);
 
 		wp_enqueue_script(
@@ -198,31 +168,58 @@ class ZAB_Frontend {
 				'nonce'               => wp_create_nonce( 'zab_booking_nonce' ),
 				'defaultServiceId'    => $default_service_id,
 				'cartSelection'       => $cart_selection,
+				'cartUrl'             => wc_get_cart_url(),
 				'siteTimezone'        => ZAB_Time::business_timezone_string(),
 				'freeServiceBehavior' => isset( $settings['free_service_behavior'] ) ? $settings['free_service_behavior'] : 'checkout',
 				'allowMultipleAppointments' => ! empty( $settings['enable_multiple_appointments'] ),
 				'redirectToCheckout'  => ! empty( $settings['redirect_to_checkout'] ),
 				'labels'              => array(
 					'loading'          => __( 'Loading available slots...', 'zeka-appointment-booking' ),
-					'noSlots'          => __( 'No available slots for this date.', 'zeka-appointment-booking' ),
+					'noSlots'          => __( 'No times available for this date. Try choosing another date.', 'zeka-appointment-booking' ),
 					'error'            => __( 'Could not load available slots.', 'zeka-appointment-booking' ),
 					'checkoutError'    => __( 'Could not continue to checkout. Please try another slot.', 'zeka-appointment-booking' ),
-					'slotsHeader'      => __( 'Available slots', 'zeka-appointment-booking' ),
 					'selectedSlot'     => __( 'Selected', 'zeka-appointment-booking' ),
 					'selectedFormat'   => __( 'Selected: %1$s at %2$s - %3$s', 'zeka-appointment-booking' ),
 					'selectDateFirst'  => __( 'Please select a date first.', 'zeka-appointment-booking' ),
 					'selectSlotFirst'  => __( 'Please select a slot first.', 'zeka-appointment-booking' ),
+					'selectionPrompt'  => __( 'Select a time to continue.', 'zeka-appointment-booking' ),
+					'singleSelected'   => __( 'Selected appointment', 'zeka-appointment-booking' ),
+					'addingToCart'     => __( 'Adding appointment to cart...', 'zeka-appointment-booking' ),
+					'addCartError'     => __( 'Could not add the appointment to your cart. Please try again.', 'zeka-appointment-booking' ),
+					/* translators: %1$s: service, %2$s: appointment date and time. */
+					'selectionWithService' => __( '%1$s — %2$s', 'zeka-appointment-booking' ),
+					'removeSelection'  => __( 'Remove', 'zeka-appointment-booking' ),
+					/* translators: %s: appointment details. */
+					'removeSelectionLabel' => __( 'Remove appointment: %s', 'zeka-appointment-booking' ),
+					'removeCartError'  => __( 'Could not remove the appointment from your cart. Refresh the page and try again.', 'zeka-appointment-booking' ),
 					'continueCheckout' => __( 'Proceed to cart', 'zeka-appointment-booking' ),
 					'processingCheckout' => __( 'Preparing cart...', 'zeka-appointment-booking' ),
 					'verificationSent' => __( 'We sent a verification link to your email. Please confirm to finalize your free booking.', 'zeka-appointment-booking' ),
 					'multiSelectedFormat' => __( 'Selected %1$d slots on %2$s', 'zeka-appointment-booking' ),
 					'multiSelectedGlobalFormat' => __( 'Selected %1$d appointments', 'zeka-appointment-booking' ),
 					'noSlotSelected' => __( 'Please select at least one slot.', 'zeka-appointment-booking' ),
-					'replaceSelectionConfirm' => __( 'You already have a booking selected. Selecting a new time will replace it. Continue?', 'zeka-appointment-booking' ),
 					'localTimezoneFormat' => __( 'Times shown in your timezone: %1$s. Business timezone: %2$s.', 'zeka-appointment-booking' ),
 					'businessTimezoneFormat' => __( 'Business timezone: %1$s.', 'zeka-appointment-booking' ),
 				),
 			)
+		);
+	}
+
+	/**
+	 * Enqueue the shared booking and confirmation styles.
+	 *
+	 * @return void
+	 */
+	private static function enqueue_styles() {
+		$style_rel_path = 'assets/css/zab-booking.css';
+		$style_abs_path = ZAB_PLUGIN_DIR . $style_rel_path;
+		$style_version  = file_exists( $style_abs_path ) ? (string) filemtime( $style_abs_path ) : ZAB_PLUGIN_VERSION;
+
+		wp_enqueue_style(
+			'zab-booking-style',
+			plugins_url( $style_rel_path, ZAB_PLUGIN_FILE ),
+			array(),
+			$style_version
 		);
 	}
 
@@ -318,6 +315,8 @@ class ZAB_Frontend {
 	 * @return string
 	 */
 	public static function render_booking_confirmation_shortcode() {
+		self::enqueue_styles();
+
 		$status            = isset( $_GET['zab_booking'] ) ? sanitize_key( wp_unslash( $_GET['zab_booking'] ) ) : '';
 		$appointment_id    = isset( $_GET['appointment_id'] ) ? absint( wp_unslash( $_GET['appointment_id'] ) ) : 0;
 		$appointment_count = isset( $_GET['appointment_count'] ) ? absint( wp_unslash( $_GET['appointment_count'] ) ) : 0;

@@ -1,6 +1,8 @@
 (function () {
   'use strict';
 
+  var cartRemovalPending = false;
+
   function escapeHtml(value) {
     if (typeof value !== 'string') {
       return '';
@@ -103,6 +105,7 @@
 
   function formatSlotDisplay(slot, config) {
     var fallback = String(slot.start || '') + ' - ' + String(slot.end || '');
+    var fallbackSummary = (String(slot.site_date || slot.date || '') + ' ' + fallback).trim();
     var startDate = parseUtcDateTime(slot.utc_start);
     var endDate = parseUtcDateTime(slot.utc_end);
     var browserTimeZone = getBrowserTimeZone();
@@ -110,7 +113,7 @@
     if (!startDate || !endDate || !browserTimeZone) {
       return {
         label: fallback,
-        summary: fallback,
+        summary: fallbackSummary,
         timezoneText: (config.labels.businessTimezoneFormat || '').replace('%1$s', String(config.siteTimezone || 'UTC'))
       };
     }
@@ -143,7 +146,7 @@
     } catch (error) {
       return {
         label: fallback,
-        summary: fallback,
+        summary: fallbackSummary,
         timezoneText: (config.labels.businessTimezoneFormat || '').replace('%1$s', String(config.siteTimezone || 'UTC'))
       };
     }
@@ -162,30 +165,17 @@
   function renderSlots(widget, slots, labels) {
     var config = zabBookingData || {};
     var container = widget.querySelector('.zab-slot-results');
-    var selectedStart = widget.querySelector('.zab-selected-slot-start');
-    var selectedEnd = widget.querySelector('.zab-selected-slot-end');
-    var actionWrap = widget.querySelector('.zab-booking-action');
-    var selectedText = widget.querySelector('.zab-booking-action__selected');
-
-    selectedStart.value = '';
-    selectedEnd.value = '';
-
-    if (actionWrap) {
-      actionWrap.hidden = true;
-    }
-
-    if (selectedText) {
-      selectedText.textContent = '';
-    }
 
     if (!Array.isArray(slots) || slots.length === 0) {
-      updateTimezoneNotice(widget, (config.labels.businessTimezoneFormat || '').replace('%1$s', String(config.siteTimezone || 'UTC')));
+      var selected = getSelectedSlots(widget);
+      updateTimezoneNotice(widget, selected.length
+        ? formatSlotDisplay(selected[0], config).timezoneText
+        : (config.labels.businessTimezoneFormat || '').replace('%1$s', String(config.siteTimezone || 'UTC')));
       renderMessage(container, labels.noSlots);
       return;
     }
 
-    var html = '<h3 class="zab-slot-results__title">' + escapeHtml(labels.slotsHeader) + '</h3>';
-    html += '<div class="zab-slot-results__grid">';
+    var html = '<div class="zab-slot-results__grid">';
 
     var currentDate = getCurrentDate(widget);
     var currentServiceId = getServiceId(widget);
@@ -194,7 +184,7 @@
       var display = formatSlotDisplay(slot, config);
       var slotDate = slot.site_date || currentDate;
 
-      html += '<button type="button" class="zab-slot-button" data-service-id="' + escapeHtml(String(currentServiceId)) + '" data-date="' + escapeHtml(slotDate || '') + '" data-start="' + escapeHtml(slot.start) + '" data-end="' + escapeHtml(slot.end) + '" data-utc-start="' + escapeHtml(slot.utc_start || '') + '" data-utc-end="' + escapeHtml(slot.utc_end || '') + '" data-site-date="' + escapeHtml(slot.site_date || slotDate || '') + '">';
+      html += '<button type="button" class="zab-slot-button" aria-pressed="false" data-service-id="' + escapeHtml(String(currentServiceId)) + '" data-date="' + escapeHtml(slotDate || '') + '" data-start="' + escapeHtml(slot.start) + '" data-end="' + escapeHtml(slot.end) + '" data-utc-start="' + escapeHtml(slot.utc_start || '') + '" data-utc-end="' + escapeHtml(slot.utc_end || '') + '" data-site-date="' + escapeHtml(slot.site_date || slotDate || '') + '">';
       html += '<span>' + escapeHtml(display.label) + '</span>';
       html += '</button>';
 
@@ -207,6 +197,25 @@
 
   function makeSelectionKey(slot) {
     return [slot.service_id || 0, slot.date || '', slot.start || '', slot.end || ''].join('|');
+  }
+
+  function getCartSelections(config) {
+    var cart = config.cartSelection;
+    return cart && Array.isArray(cart.selections) ? cart.selections : [];
+  }
+
+  function updateCartCount(count) {
+    if (!Number.isInteger(count) || count < 0) return;
+    document.querySelectorAll('.cart-trigger .cart-count').forEach(function (element) {
+      element.textContent = String(count);
+    });
+  }
+
+  function findCartSelection(widget, config, key) {
+    return getCartSelections(config).find(function (slot) {
+      var normalized = normalizeSlotForStore(widget, slot);
+      return normalized && makeSelectionKey(normalized) === key;
+    });
   }
 
   function getSelectionStore(widget) {
@@ -380,15 +389,13 @@
         site_date: button.getAttribute('data-site-date') || ''
       };
 
-      if (isSlotSelected(widget, slot)) {
-        button.classList.add('is-active');
-      } else {
-        button.classList.remove('is-active');
-      }
+      var selected = isSlotSelected(widget, slot);
+      button.classList.toggle('is-active', selected);
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
   }
 
-  function pruneUnavailableSelectionsForCurrentView(widget, slots) {
+  function pruneUnavailableSelectionsForCurrentView(widget, slots, config) {
     var serviceId = getServiceId(widget);
     var date = getCurrentDate(widget);
 
@@ -432,7 +439,7 @@
         return;
       }
 
-      if (!available[key]) {
+      if (!available[key] && !findCartSelection(widget, config, key)) {
         delete store[key];
       }
     });
@@ -441,40 +448,72 @@
   function updateSelectionSummary(widget, config) {
     var selectedStart = widget.querySelector('.zab-selected-slot-start');
     var selectedEnd = widget.querySelector('.zab-selected-slot-end');
-    var actionWrap = widget.querySelector('.zab-booking-action');
     var selectedText = widget.querySelector('.zab-booking-action__selected');
+    var appointments = widget.querySelector('.zab-booking-action__appointments');
     var slots = getSelectedSlots(widget);
+    var focusedButton = appointments.contains(document.activeElement) && document.activeElement.matches('.zab-booking-action__remove')
+      ? document.activeElement : null;
+    var focusedKey = focusedButton ? focusedButton.dataset.selectionKey : '';
     var multiFormat = config.labels.multiSelectedGlobalFormat || config.labels.multiSelectedFormat || 'Selected %1$d appointments';
+
+    setActionButtonState(widget, widget.dataset.zabProcessing === '1', config.labels);
+    appointments.textContent = '';
+    appointments.hidden = slots.length === 0;
+    widget.querySelector('.zab-booking-action__hold').hidden = slots.length === 0;
 
     if (slots.length === 0) {
       if (selectedStart) selectedStart.value = '';
       if (selectedEnd) selectedEnd.value = '';
-      if (actionWrap) actionWrap.hidden = true;
-      if (selectedText) selectedText.textContent = '';
+      selectedText.textContent = config.labels.selectionPrompt;
       return;
     }
 
     if (selectedStart) selectedStart.value = slots[0].start;
     if (selectedEnd) selectedEnd.value = slots[0].end;
 
-    if (!actionWrap || !selectedText) {
-      return;
-    }
-
     if (slots.length > 1) {
-      var countText = multiFormat.replace('%1$d', String(slots.length));
-      var appointmentDetails = slots.map(function (slot) {
-        return String(slot.date || '') + ' ' + String(slot.start || '') + ' - ' + String(slot.end || '');
-      }).join(' | ');
-      selectedText.textContent = countText + ': ' + appointmentDetails;
+      selectedText.textContent = multiFormat.replace('%1$d', String(slots.length));
     } else {
-      var display = formatSlotDisplay(slots[0], config);
-      selectedText.textContent = display.summary;
-
-      updateTimezoneNotice(widget, display.timezoneText);
+      selectedText.textContent = config.labels.singleSelected;
     }
 
-    actionWrap.hidden = false;
+    slots.forEach(function (slot) {
+      var summary = formatSlotDisplay(slot, config).summary;
+      var serviceSelect = widget.querySelector('.zab-booking-service');
+      var serviceOption = serviceSelect && Array.from(serviceSelect.options).find(function (option) {
+        return option.value === String(slot.service_id);
+      });
+      var singleService = widget.querySelector('.zab-booking-service-summary');
+      var cartItem = findCartSelection(widget, config, makeSelectionKey(slot));
+      var service = serviceOption ? serviceOption.textContent : (cartItem && cartItem.service_name) || '';
+      if (!serviceSelect && singleService && Number(config.defaultServiceId) === Number(slot.service_id)) {
+        service = singleService.textContent;
+      }
+      if (service) {
+        summary = config.labels.selectionWithService.replace(/%1\$s|%2\$s/g, function (placeholder) {
+          return placeholder === '%1$s' ? service : summary;
+        });
+      }
+      var item = document.createElement('li');
+      var text = document.createElement('span');
+      var button = document.createElement('button');
+      text.textContent = summary;
+      button.type = 'button';
+      button.className = 'zab-booking-action__remove';
+      button.dataset.selectionKey = makeSelectionKey(slot);
+      button.textContent = config.labels.removeSelection;
+      button.setAttribute('aria-label', config.labels.removeSelectionLabel.replace('%s', summary));
+      button.disabled = widget.dataset.zabProcessing === '1' || cartRemovalPending;
+      var row = document.createElement('div');
+      row.className = 'zab-booking-action__appointment';
+      row.appendChild(text);
+      row.appendChild(button);
+      item.appendChild(row);
+      appointments.appendChild(item);
+      if (focusedKey && button.dataset.selectionKey === focusedKey && !button.disabled) {
+        button.focus();
+      }
+    });
   }
 
   function setActionButtonState(widget, isBusy, labels) {
@@ -484,6 +523,14 @@
       return;
     }
 
+    widget.querySelectorAll('.zab-booking-action__remove').forEach(function (button) {
+      button.disabled = isBusy || cartRemovalPending;
+    });
+
+    widget.querySelectorAll('.zab-slot-button').forEach(function (button) {
+      button.disabled = isBusy || cartRemovalPending;
+    });
+
     if (isBusy) {
       actionButton.disabled = true;
       actionButton.classList.add('is-busy');
@@ -491,46 +538,26 @@
       return;
     }
 
-    actionButton.disabled = false;
+    actionButton.disabled = cartRemovalPending || getSelectedSlots(widget).length === 0;
     actionButton.classList.remove('is-busy');
     actionButton.textContent = labels.continueCheckout;
   }
 
-  function startCheckout(widget, config) {
-    var dateInput = widget.querySelector('.zab-booking-date');
-
-    var slots = getSelectedSlots(widget);
-
-    if (slots.length === 0) {
-      window.alert(config.labels.selectSlotFirst || config.labels.selectDateFirst || '');
-      return;
-    }
-
-    if (!dateInput || !dateInput.value) {
-      window.alert(config.labels.selectDateFirst || '');
-      return;
-    }
-
-    if (widget.dataset.zabProcessing === '1') {
-      return;
-    }
-
-    var cartSelection = (config && config.cartSelection) ? config.cartSelection : null;
-    var hasExisting = cartSelection && cartSelection.date && Array.isArray(cartSelection.slots) && cartSelection.slots.length > 0;
-    if (hasExisting && !config.allowMultipleAppointments) {
-      var isNewSelection = cartSelection.date !== dateInput.value || !isSameSlotsSelected(slots, cartSelection.slots);
-      if (isNewSelection && !window.confirm(config.labels.replaceSelectionConfirm || '')) {
-        return;
-      }
-    }
-
-    widget.dataset.zabProcessing = '1';
-    setActionButtonState(widget, true, config.labels);
-
+  function addSelection(widget, config, slot) {
+    if (cartRemovalPending || !widget.zabSlotsReady) return;
+    var widgets = Array.from(document.querySelectorAll('[data-zab-widget="1"]'));
+    var feedback = widget.querySelector('.zab-booking-action__feedback');
+    var clickedButton = document.activeElement;
+    var slots = getCartSelections(config).concat([slot]);
+    cartRemovalPending = true;
+    feedback.textContent = config.labels.addingToCart;
+    widgets.forEach(function (item) {
+      setActionButtonState(item, false, config.labels);
+    });
     var formData = new FormData();
     formData.append('action', 'zab_start_checkout');
     formData.append('nonce', config.nonce);
-    formData.append('date', String(slots[0].date || dateInput.value || ''));
+    formData.append('date', slots[0].date);
     formData.append('start_time', slots[0].start);
     formData.append('end_time', slots[0].end);
     formData.append('slots', JSON.stringify(slots));
@@ -546,27 +573,35 @@
         return response.json();
       })
       .then(function (payload) {
-        if (!payload || payload.success !== true || !payload.data) {
-          var errorMessage = (payload && payload.data && payload.data.message) ? payload.data.message : config.labels.checkoutError;
-          window.alert(errorMessage || '');
+        if (!payload || payload.success !== true || !payload.data || !payload.data.cartSelection) {
+          feedback.textContent = (payload && payload.data && payload.data.message) ? payload.data.message : config.labels.addCartError;
           return;
         }
 
-        var redirectUrl = payload.data.cart_url || payload.data.checkout_url || '';
-
-        if (!redirectUrl) {
-          window.alert(config.labels.checkoutError || '');
-          return;
+        config.cartSelection = payload.data.cartSelection;
+        updateCartCount(payload.data.cart_count);
+        cartRemovalPending = false;
+        feedback.textContent = '';
+        widgets.forEach(function (item) {
+          item.zabSelectionStore = {};
+          seedSelectionStoreFromCart(item, config);
+          fetchSlots(item, config);
+        });
+        if (document.activeElement === document.body || document.activeElement === clickedButton) {
+          widget.querySelector('.zab-booking-action__selected').focus({ preventScroll: true });
         }
-
-        window.location.href = redirectUrl;
+        if (config.redirectToCheckout && !isMultiMode(widget, config)) {
+          window.location.href = config.cartUrl;
+        }
       })
       .catch(function () {
-        window.alert(config.labels.checkoutError || '');
+        feedback.textContent = config.labels.addCartError;
       })
       .finally(function () {
-        widget.dataset.zabProcessing = '0';
-        setActionButtonState(widget, false, config.labels);
+        cartRemovalPending = false;
+        widgets.forEach(function (item) {
+          setActionButtonState(item, false, config.labels);
+        });
       });
   }
 
@@ -578,12 +613,19 @@
       return;
     }
 
+    var requestId = (widget.zabSlotsRequestId || 0) + 1;
+    widget.zabSlotsRequestId = requestId;
+    widget.zabSlotsReady = false;
+    updateSelectionSummary(widget, config);
+    resultContainer.removeAttribute('aria-busy');
+
     if (!dateInput.value) {
       renderMessage(resultContainer, config.labels.selectDateFirst);
       return;
     }
 
     renderMessage(resultContainer, config.labels.loading);
+    resultContainer.setAttribute('aria-busy', 'true');
 
     var formData = new FormData();
     formData.append('action', 'zab_get_available_slots');
@@ -600,25 +642,118 @@
         return response.json();
       })
       .then(function (payload) {
-        if (!payload || payload.success !== true) {
+        if (requestId !== widget.zabSlotsRequestId) return;
+        if (!payload || payload.success !== true || !payload.data || !Array.isArray(payload.data.slots)) {
           renderMessage(resultContainer, config.labels.error, 'error');
           return;
         }
 
         renderSlots(widget, payload.data.slots, config.labels);
-        pruneUnavailableSelectionsForCurrentView(widget, payload.data.slots);
+        pruneUnavailableSelectionsForCurrentView(widget, payload.data.slots, config);
         syncActiveButtonsFromStore(widget);
+        widget.zabSlotsReady = true;
         updateSelectionSummary(widget, config);
       })
       .catch(function () {
+        if (requestId !== widget.zabSlotsRequestId) return;
         renderMessage(resultContainer, config.labels.error, 'error');
+      })
+      .finally(function () {
+        if (requestId === widget.zabSlotsRequestId) {
+          resultContainer.removeAttribute('aria-busy');
+        }
+      });
+  }
+
+  function removeSelection(widget, config, removeButton) {
+    var key = removeButton.dataset.selectionKey;
+    var buttons = Array.from(widget.querySelectorAll('.zab-booking-action__remove'));
+    var index = buttons.indexOf(removeButton);
+    var slot = getSelectionStore(widget)[key];
+    if (!slot) {
+      return;
+    }
+
+    function focusSummary() {
+      var remaining = widget.querySelectorAll('.zab-booking-action__remove');
+      var target = remaining[Math.min(index, remaining.length - 1)] || widget.querySelector('.zab-booking-action__selected');
+      target.focus();
+    }
+
+    var cartSlot = findCartSelection(widget, config, key);
+    if (!cartSlot) {
+      setSlotSelected(widget, slot, false, false);
+      syncActiveButtonsFromStore(widget);
+      updateSelectionSummary(widget, config);
+      focusSummary();
+      return;
+    }
+
+    var widgets = Array.from(document.querySelectorAll('[data-zab-widget="1"]'));
+    if (widgets.some(function (item) { return item.dataset.zabProcessing === '1'; })) {
+      return;
+    }
+
+    function syncControls() {
+      widgets.forEach(function (item) {
+        setActionButtonState(item, item.dataset.zabProcessing === '1', config.labels);
+      });
+    }
+
+    var feedback = widget.querySelector('.zab-booking-action__feedback');
+    feedback.textContent = '';
+    cartRemovalPending = true;
+    syncControls();
+
+    var formData = new FormData();
+    formData.append('action', 'zab_remove_cart_booking');
+    formData.append('nonce', config.nonce);
+    formData.append('cart_key', cartSlot.cart_key);
+
+    fetch(config.ajaxUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData
+    })
+      .then(function (response) {
+        return response.json();
+      })
+      .then(function (payload) {
+        if (!payload || payload.success !== true || !payload.data || !payload.data.cartSelection) {
+          throw new Error(config.labels.removeCartError);
+        }
+
+        config.cartSelection = payload.data.cartSelection;
+        updateCartCount(payload.data.cart_count);
+        cartRemovalPending = false;
+        var restoreFocus = document.activeElement === document.body || document.activeElement === removeButton;
+        widgets.forEach(function (item) {
+          setSlotSelected(item, slot, false, false);
+          fetchSlots(item, config);
+        });
+        if (restoreFocus) focusSummary();
+      })
+      .catch(function () {
+        cartRemovalPending = false;
+        syncControls();
+        feedback.textContent = config.labels.removeCartError;
+        if (document.activeElement === document.body) focusSummary();
       });
   }
 
   function bindSlotSelection(widget, config) {
     widget.addEventListener('click', function (event) {
+      var removeButton = event.target.closest('.zab-booking-action__remove');
+      if (!removeButton || removeButton.disabled) {
+        return;
+      }
+
+      removeSelection(widget, config, removeButton);
+    });
+
+    widget.addEventListener('click', function (event) {
       var button = event.target.closest('.zab-slot-button');
-      if (!button) {
+      if (!button || cartRemovalPending || widget.dataset.zabProcessing === '1') {
         return;
       }
 
@@ -632,19 +767,7 @@
         site_date: button.getAttribute('data-site-date') || button.getAttribute('data-date') || ''
       };
 
-      if (isMultiMode(widget, config)) {
-        var nextSelected = !isSlotSelected(widget, slot);
-        setSlotSelected(widget, slot, nextSelected, false);
-      } else {
-        setSlotSelected(widget, slot, true, true);
-      }
-
-      syncActiveButtonsFromStore(widget);
-      updateSelectionSummary(widget, config);
-
-      if (config.redirectToCheckout && !isMultiMode(widget, config)) {
-        startCheckout(widget, config);
-      }
+      if (!isSlotSelected(widget, slot)) addSelection(widget, config, slot);
     });
 
     widget.addEventListener('click', function (event) {
@@ -658,7 +781,7 @@
         return;
       }
 
-      startCheckout(widget, config);
+      if (!cartRemovalPending) window.location.href = config.cartUrl;
     });
   }
 
@@ -680,6 +803,7 @@
         defaultDate: preferredDefaultDate || null,
         minDate: dateInput.getAttribute('data-min-date') || 'today',
         disableMobile: true,
+        static: true,
         onChange: function () {
           fetchSlots(widget, config);
         }
@@ -735,14 +859,6 @@
 
     if (multiToggle) {
       multiToggle.addEventListener('change', function () {
-        if (!multiToggle.checked) {
-          var selectedSlots = getSelectedSlots(widget);
-
-          if (selectedSlots.length > 1) {
-            setSlotSelected(widget, selectedSlots[0], true, true);
-          }
-        }
-
         syncActiveButtonsFromStore(widget);
         updateSelectionSummary(widget, config);
       });
@@ -753,32 +869,6 @@
     }
 
     fetchSlots(widget, config);
-  }
-
-  function isSameSlotsSelected(slots1, slots2) {
-    if (!Array.isArray(slots1) || !Array.isArray(slots2)) {
-      return false;
-    }
-    if (slots1.length !== slots2.length) {
-      return false;
-    }
-    var map1 = {};
-    slots1.forEach(function (slot) {
-      if (slot && slot.start && slot.end) {
-        map1[String(slot.start) + '|' + String(slot.end)] = true;
-      }
-    });
-    for (var i = 0; i < slots2.length; i++) {
-      var slot = slots2[i];
-      if (!slot || !slot.start || !slot.end) {
-        return false;
-      }
-      var key = String(slot.start) + '|' + String(slot.end);
-      if (!map1[key]) {
-        return false;
-      }
-    }
-    return true;
   }
 
   document.addEventListener('DOMContentLoaded', function () {
